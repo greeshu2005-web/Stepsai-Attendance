@@ -1,14 +1,17 @@
 {
   "name": "attendance-portal",
   "version": "1.0.0",
-  "description": "Attendance marker portal: mark Present, Work from home or Leave each day. Zero dependencies.",
+  "description": "Attendance marker portal: mark Present, Work from home or Leave each day. Data stored in Supabase (Postgres).",
   "main": "server.js",
   "scripts": {
-    "start": "node --experimental-sqlite server.js"
+    "start": "node server.js"
   },
   "engines": {
     "node": "22.x"
   },
   "license": "MIT",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }

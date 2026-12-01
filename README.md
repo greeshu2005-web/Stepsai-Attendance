@@ -2,9 +2,10 @@
 
 A small full-stack web app where people mark each day as **Present**, **Work from home** or **On leave**, and admins see the whole team.
 
-- **Backend:** Node.js (built-in `http`), SQLite via Node's built-in `node:sqlite`
+- **Backend:** Node.js (built-in `http`), Postgres on Supabase (via the `pg` package)
 - **Frontend:** plain HTML, CSS and JavaScript (no build step), light and dark mode, mobile friendly
-- **Dependencies:** none. No `npm install` needed.
+- **Dependencies:** just `pg`. Run `npm install` once.
+- **Required setting:** `DATABASE_URL` = your Supabase connection string. Tables are in the `attendance_portal` schema (see `schema.sql`).
 
 ## Run it
 

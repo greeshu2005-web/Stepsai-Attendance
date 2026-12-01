@@ -1,43 +1,42 @@
 'use strict';
-// SQLite via Node's built-in node:sqlite module (no npm packages needed).
-const { DatabaseSync } = require('node:sqlite');
-const path = require('node:path');
-const fs = require('node:fs');
+// Postgres (Supabase) storage. Set DATABASE_URL to the connection string.
+// Tables live in the "attendance_portal" schema (see schema.sql).
+const { Pool } = require('pg');
 
-const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
-fs.mkdirSync(dataDir, { recursive: true });
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set. Add it in your host\'s environment variables.');
+  process.exit(1);
+}
 
-const db = new DatabaseSync(path.join(dataDir, 'attendance.db'));
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
+  max: 5,
+});
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
+// Turn "?" placeholders into $1, $2, ... so the SQL reads like before.
+function toPg(sql) {
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+}
 
-  CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    name          TEXT NOT NULL,
-    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    role          TEXT NOT NULL DEFAULT 'employee' CHECK (role IN ('employee', 'admin')),
-    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-  );
+// Small helper with the same shape as before, but async: get / all / run.
+function prepare(sql) {
+  const text = toPg(sql);
+  return {
+    async get(...params) {
+      const { rows } = await pool.query(text, params);
+      return rows[0];
+    },
+    async all(...params) {
+      const { rows } = await pool.query(text, params);
+      return rows;
+    },
+    async run(...params) {
+      const r = await pool.query(text, params);
+      return { changes: r.rowCount, rows: r.rows };
+    },
+  };
+}
 
-  CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS attendance (
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    date       TEXT NOT NULL,
-    status     TEXT NOT NULL CHECK (status IN ('present', 'wfh', 'leave')),
-    note       TEXT NOT NULL DEFAULT '',
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (user_id, date)
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
-`);
-
-module.exports = db;
+module.exports = { prepare, close: () => pool.end() };

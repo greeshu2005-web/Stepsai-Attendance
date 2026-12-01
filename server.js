@@ -140,57 +140,61 @@ function readJson(req) {
 }
 
 // ---------------------------------------------------------- SQL statements
+const T = 'attendance_portal';
 const q = {
-  userCount: db.prepare('SELECT COUNT(*) AS n FROM users'),
-  adminCount: db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"),
-  userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
-  userById: db.prepare('SELECT id, name, email, role FROM users WHERE id = ?'),
-  insertUser: db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'),
-  setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
+  userCount: db.prepare(`SELECT COUNT(*)::int AS n FROM ${T}.users`),
+  adminCount: db.prepare(`SELECT COUNT(*)::int AS n FROM ${T}.users WHERE role = 'admin'`),
+  userByEmail: db.prepare(`SELECT * FROM ${T}.users WHERE email = ?`),
+  userById: db.prepare(`SELECT id, name, email, role FROM ${T}.users WHERE id = ?`),
+  insertUser: db.prepare(
+    `INSERT INTO ${T}.users (name, email, password_hash, role) VALUES (?, ?, ?, ?) RETURNING id`
+  ),
+  setRole: db.prepare(`UPDATE ${T}.users SET role = ? WHERE id = ?`),
   allUsers: db.prepare(
-    'SELECT id, name, email, role, created_at FROM users ORDER BY name COLLATE NOCASE'
+    `SELECT id, name, email, role, created_at FROM ${T}.users ORDER BY lower(name)`
   ),
 
-  insertSession: db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'),
-  deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
-  purgeSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
+  insertSession: db.prepare(`INSERT INTO ${T}.sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`),
+  deleteSession: db.prepare(`DELETE FROM ${T}.sessions WHERE token_hash = ?`),
+  purgeSessions: db.prepare(`DELETE FROM ${T}.sessions WHERE expires_at <= ?`),
   sessionUser: db.prepare(
     `SELECT u.id, u.name, u.email, u.role
-       FROM sessions s JOIN users u ON u.id = s.user_id
+       FROM ${T}.sessions s JOIN ${T}.users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`
   ),
 
   myMonth: db.prepare(
-    'SELECT date, status, note FROM attendance WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date'
+    `SELECT date, status, note FROM ${T}.attendance WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date`
   ),
   upsert: db.prepare(
-    `INSERT INTO attendance (user_id, date, status, note) VALUES (?, ?, ?, ?)
+    `INSERT INTO ${T}.attendance (user_id, date, status, note) VALUES (?, ?, ?, ?)
      ON CONFLICT (user_id, date) DO UPDATE
-       SET status = excluded.status, note = excluded.note, updated_at = datetime('now')`
+       SET status = excluded.status, note = excluded.note,
+           updated_at = to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')`
   ),
-  getOne: db.prepare('SELECT date, status, note FROM attendance WHERE user_id = ? AND date = ?'),
-  remove: db.prepare('DELETE FROM attendance WHERE user_id = ? AND date = ?'),
+  getOne: db.prepare(`SELECT date, status, note FROM ${T}.attendance WHERE user_id = ? AND date = ?`),
+  remove: db.prepare(`DELETE FROM ${T}.attendance WHERE user_id = ? AND date = ?`),
 
   adminDay: db.prepare(
     `SELECT u.id, u.name, u.email, a.status, a.note
-       FROM users u LEFT JOIN attendance a ON a.user_id = u.id AND a.date = ?
-      ORDER BY u.name COLLATE NOCASE`
+       FROM ${T}.users u LEFT JOIN ${T}.attendance a ON a.user_id = u.id AND a.date = ?
+      ORDER BY lower(u.name)`
   ),
   adminMonth: db.prepare(
     `SELECT u.id, u.name, u.email,
-            COALESCE(SUM(a.status = 'present'), 0) AS present,
-            COALESCE(SUM(a.status = 'wfh'), 0)     AS wfh,
-            COALESCE(SUM(a.status = 'leave'), 0)   AS leave_days
-       FROM users u
-       LEFT JOIN attendance a ON a.user_id = u.id AND a.date BETWEEN ? AND ?
+            COUNT(*) FILTER (WHERE a.status = 'present')::int AS present,
+            COUNT(*) FILTER (WHERE a.status = 'wfh')::int     AS wfh,
+            COUNT(*) FILTER (WHERE a.status = 'leave')::int   AS leave_days
+       FROM ${T}.users u
+       LEFT JOIN ${T}.attendance a ON a.user_id = u.id AND a.date BETWEEN ? AND ?
       GROUP BY u.id
-      ORDER BY u.name COLLATE NOCASE`
+      ORDER BY lower(u.name)`
   ),
   adminExport: db.prepare(
     `SELECT u.name, u.email, a.date, a.status, a.note
-       FROM attendance a JOIN users u ON u.id = a.user_id
+       FROM ${T}.attendance a JOIN ${T}.users u ON u.id = a.user_id
       WHERE a.date BETWEEN ? AND ?
-      ORDER BY a.date, u.name COLLATE NOCASE`
+      ORDER BY a.date, lower(u.name)`
   ),
 };
 
@@ -204,16 +208,16 @@ function cookieHeader(req, value, maxAgeSec) {
   }`;
 }
 
-function startSession(req, res, userId) {
+async function startSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
-  q.insertSession.run(sha256(token), userId, Date.now() + SESSION_MS);
+  await q.insertSession.run(sha256(token), userId, Date.now() + SESSION_MS);
   res.setHeader('Set-Cookie', cookieHeader(req, token, SESSION_MS / 1000));
 }
 
-function sessionUser(req) {
+async function sessionUser(req) {
   const token = parseCookies(req).sid;
   if (!token) return null;
-  return q.sessionUser.get(sha256(token), Date.now()) || null;
+  return (await q.sessionUser.get(sha256(token), Date.now())) || null;
 }
 
 // ------------------------------------------------------------ rate limiting
@@ -281,15 +285,15 @@ function route(method, pattern, auth, handler) {
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role });
 
 // --- public
-route('GET', '/api/config', 'none', () => ({
-  allowRegistration: ALLOW_REGISTRATION || q.userCount.get().n === 0,
-  firstUser: q.userCount.get().n === 0,
+route('GET', '/api/config', 'none', async () => ({
+  allowRegistration: ALLOW_REGISTRATION || (await q.userCount.get()).n === 0,
+  firstUser: (await q.userCount.get()).n === 0,
   timezone: TZ,
   publicUrl: PUBLIC_URL,
 }));
 
-route('POST', '/api/register', 'none', ({ req, res, body }) => {
-  const count = q.userCount.get().n;
+route('POST', '/api/register', 'none', async ({ req, res, body }) => {
+  const count = (await q.userCount.get()).n;
   if (count > 0 && !ALLOW_REGISTRATION) {
     throw new HttpError(403, 'Registration is closed. Ask an admin for access.');
   }
@@ -304,21 +308,21 @@ route('POST', '/api/register', 'none', ({ req, res, body }) => {
   const role = count === 0 ? 'admin' : 'employee'; // the first account becomes the admin
   let id;
   try {
-    id = Number(q.insertUser.run(name, email, hashPassword(password), role).lastInsertRowid);
+    id = (await q.insertUser.run(name, email, hashPassword(password), role)).rows[0].id;
   } catch (e) {
-    if (/UNIQUE/i.test(e.message)) throw new HttpError(409, 'An account with that email already exists');
+    if (e.code === '23505' || /unique/i.test(e.message)) throw new HttpError(409, 'An account with that email already exists');
     throw e;
   }
-  startSession(req, res, id);
+  await startSession(req, res, id);
   return reply({ user: { id, name, email, role } }, 201);
 });
 
-route('POST', '/api/login', 'none', ({ req, res, body }) => {
+route('POST', '/api/login', 'none', async ({ req, res, body }) => {
   const email = cleanLine(body.email, 254).toLowerCase();
   const password = typeof body.password === 'string' ? body.password : '';
   const key = `${req.socket.remoteAddress}|${email}`;
   checkRate(key);
-  const row = q.userByEmail.get(email);
+  const row = await q.userByEmail.get(email);
   const passwordOk =
     password.length > 0 &&
     password.length <= 200 &&
@@ -328,61 +332,61 @@ route('POST', '/api/login', 'none', ({ req, res, body }) => {
     throw new HttpError(401, 'Incorrect email or password');
   }
   failures.delete(key);
-  startSession(req, res, row.id);
+  await startSession(req, res, row.id);
   return { user: publicUser(row) };
 });
 
-route('POST', '/api/logout', 'none', ({ req, res }) => {
+route('POST', '/api/logout', 'none', async ({ req, res }) => {
   const token = parseCookies(req).sid;
-  if (token) q.deleteSession.run(sha256(token));
+  if (token) await q.deleteSession.run(sha256(token));
   res.setHeader('Set-Cookie', cookieHeader(req, '', 0));
   return { ok: true };
 });
 
 // --- signed-in users
-route('GET', '/api/me', 'user', ({ user }) => ({
+route('GET', '/api/me', 'user', async ({ user }) => ({
   user: publicUser(user),
   today: todayStr(),
   timezone: TZ,
 }));
 
-route('GET', '/api/attendance', 'user', ({ user, query }) => {
+route('GET', '/api/attendance', 'user', async ({ user, query }) => {
   const [from, to] = monthRange(query.get('month'));
-  return { records: q.myMonth.all(user.id, from, to) };
+  return { records: await q.myMonth.all(user.id, from, to) };
 });
 
-route('PUT', '/api/attendance', 'user', ({ user, body }) => {
+route('PUT', '/api/attendance', 'user', async ({ user, body }) => {
   const { date, status, note } = parseMark(body);
   assertEmployeeCanEdit(date, status);
-  q.upsert.run(user.id, date, status, note);
-  return { record: q.getOne.get(user.id, date) };
+  await q.upsert.run(user.id, date, status, note);
+  return { record: await q.getOne.get(user.id, date) };
 });
 
-route('DELETE', '/api/attendance/:date', 'user', ({ user, params }) => {
+route('DELETE', '/api/attendance/:date', 'user', async ({ user, params }) => {
   if (!isDate(params.date)) throw new HttpError(400, 'Invalid date');
   assertEmployeeCanEdit(params.date, 'leave');
-  q.remove.run(user.id, params.date);
+  await q.remove.run(user.id, params.date);
   return { ok: true };
 });
 
 // --- admin
-route('GET', '/api/admin/day', 'admin', ({ query }) => {
+route('GET', '/api/admin/day', 'admin', async ({ query }) => {
   const date = query.get('date');
   if (!isDate(date)) throw new HttpError(400, 'Invalid date');
-  return { date, rows: q.adminDay.all(date) };
+  return { date, rows: await q.adminDay.all(date) };
 });
 
-route('GET', '/api/admin/month', 'admin', ({ query }) => {
+route('GET', '/api/admin/month', 'admin', async ({ query }) => {
   const month = query.get('month');
   const [from, to] = monthRange(month);
-  return { month, rows: q.adminMonth.all(from, to) };
+  return { month, rows: await q.adminMonth.all(from, to) };
 });
 
-route('GET', '/api/admin/export', 'admin', ({ query }) => {
+route('GET', '/api/admin/export', 'admin', async ({ query }) => {
   const month = query.get('month');
   const [from, to] = monthRange(month);
   const lines = ['Name,Email,Date,Status,Note'];
-  for (const r of q.adminExport.all(from, to)) {
+  for (const r of await q.adminExport.all(from, to)) {
     lines.push([r.name, r.email, r.date, r.status, r.note].map(csvCell).join(','));
   }
   return reply(lines.join('\r\n') + '\r\n', 200, {
@@ -391,35 +395,35 @@ route('GET', '/api/admin/export', 'admin', ({ query }) => {
   });
 });
 
-route('PUT', '/api/admin/attendance', 'admin', ({ body }) => {
+route('PUT', '/api/admin/attendance', 'admin', async ({ body }) => {
   const userId = Number(body.user_id);
-  if (!Number.isInteger(userId) || !q.userById.get(userId)) throw new HttpError(404, 'User not found');
+  if (!Number.isInteger(userId) || !await q.userById.get(userId)) throw new HttpError(404, 'User not found');
   const { date, status, note } = parseMark(body);
-  q.upsert.run(userId, date, status, note);
-  return { record: q.getOne.get(userId, date) };
+  await q.upsert.run(userId, date, status, note);
+  return { record: await q.getOne.get(userId, date) };
 });
 
-route('DELETE', '/api/admin/attendance/:userId/:date', 'admin', ({ params }) => {
+route('DELETE', '/api/admin/attendance/:userId/:date', 'admin', async ({ params }) => {
   const userId = Number(params.userId);
   if (!Number.isInteger(userId)) throw new HttpError(400, 'Invalid user');
   if (!isDate(params.date)) throw new HttpError(400, 'Invalid date');
-  q.remove.run(userId, params.date);
+  await q.remove.run(userId, params.date);
   return { ok: true };
 });
 
-route('GET', '/api/admin/users', 'admin', () => ({ users: q.allUsers.all() }));
+route('GET', '/api/admin/users', 'admin', async () => ({ users: await q.allUsers.all() }));
 
-route('POST', '/api/admin/users/:id/role', 'admin', ({ params, body }) => {
+route('POST', '/api/admin/users/:id/role', 'admin', async ({ params, body }) => {
   const id = Number(params.id);
   const role = body.role;
   if (!Number.isInteger(id)) throw new HttpError(400, 'Invalid user');
   if (role !== 'admin' && role !== 'employee') throw new HttpError(400, 'Role must be admin or employee');
-  const target = q.userById.get(id);
+  const target = await q.userById.get(id);
   if (!target) throw new HttpError(404, 'User not found');
-  if (target.role === 'admin' && role !== 'admin' && q.adminCount.get().n <= 1) {
+  if (target.role === 'admin' && role !== 'admin' && (await q.adminCount.get()).n <= 1) {
     throw new HttpError(400, 'There must be at least one admin');
   }
-  q.setRole.run(role, id);
+  await q.setRole.run(role, id);
   return { ok: true };
 });
 
@@ -461,7 +465,7 @@ async function handleApi(req, res, url) {
     }
   }
 
-  const user = sessionUser(req);
+  const user = await sessionUser(req);
   if (matched.auth !== 'none' && !user) throw new HttpError(401, 'Please sign in');
   if (matched.auth === 'admin' && user.role !== 'admin') throw new HttpError(403, 'Admins only');
 
@@ -525,19 +529,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-setInterval(() => q.purgeSessions.run(Date.now()), 60 * 60 * 1000).unref();
+setInterval(() => q.purgeSessions.run(Date.now()).catch((e) => console.error(e)), 60 * 60 * 1000).unref();
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
   console.log(`Attendance portal running locally at http://localhost:${PORT}`);
   console.log(`Public URL: ${PUBLIC_URL}  (timezone: ${TZ})`);
-  if (q.userCount.get().n === 0) {
+  if ((await q.userCount.get()).n === 0) {
     console.log('No users yet: the first account you register becomes the admin.');
   }
 });
 
 function shutdown() {
   server.close(() => {
-    db.close();
+    db.close().finally(() => process.exit(0));
+    return;
     process.exit(0);
   });
   setTimeout(() => process.exit(0), 3000).unref();
