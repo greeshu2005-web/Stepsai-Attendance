@@ -1,0 +1,14 @@
+{
+  "name": "attendance-portal",
+  "version": "1.0.0",
+  "description": "Attendance marker portal: mark Present, Work from home or Leave each day. Zero dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT",
+  "private": true
+}

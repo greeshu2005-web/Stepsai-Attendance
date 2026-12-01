@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>StepsAI Attendance</title>
+  <meta name="description" content="StepsAI attendance portal">
+  <link rel="canonical" href="https://stepsai.attendance.in/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </span>
+      <span>StepsAI Attendance</span>
+    </div>
+    <div id="userbox" class="userbox" hidden>
+      <span id="user-name" class="user-name"></span>
+      <span id="user-role" class="role-chip"></span>
+      <button id="logout" class="btn ghost small" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- ============================ Sign in / Register ============================ -->
+    <section id="auth-view" class="auth card" hidden>
+      <h1 id="auth-title">Welcome back</h1>
+      <p id="auth-sub" class="muted">Sign in to mark your attendance.</p>
+      <p id="first-user-note" class="notice" hidden>You're the first person here, so this account will be the admin.</p>
+      <form id="auth-form" novalidate>
+        <label class="field" id="name-field" hidden>
+          <span>Full name</span>
+          <input id="name" type="text" autocomplete="name" maxlength="80">
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="email" type="email" autocomplete="email" required>
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="password" type="password" autocomplete="current-password" required minlength="8">
+        </label>
+        <p id="auth-error" class="error" role="alert"></p>
+        <button id="auth-submit" class="btn primary block" type="submit">Sign in</button>
+      </form>
+      <p class="switch">
+        <span id="auth-switch-text" class="muted">New here?</span>
+        <button id="auth-switch" class="link" type="button">Create an account</button>
+      </p>
+    </section>
+
+    <!-- ================================== App ================================== -->
+    <section id="app-view" hidden>
+      <nav class="tabs" aria-label="Sections">
+        <button class="tab active" data-tab="mine" aria-selected="true" type="button">My attendance</button>
+        <button class="tab" data-tab="team" aria-selected="false" type="button" id="team-tab" hidden>Team</button>
+      </nav>
+
+      <!-- My attendance -->
+      <section id="tab-mine" class="layout">
+        <div id="mark-panel" class="card mark"></div>
+        <div id="stats" class="card stats"></div>
+        <div class="card cal">
+          <div class="cal-head">
+            <button id="prev-month" class="icon-btn" type="button" aria-label="Previous month">&#8249;</button>
+            <h2 id="month-label"></h2>
+            <button id="next-month" class="icon-btn" type="button" aria-label="Next month">&#8250;</button>
+            <button id="go-today" class="btn ghost small" type="button">Today</button>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+          <div class="legend">
+            <span><i class="dot present"></i>Present</span>
+            <span><i class="dot wfh"></i>Work from home</span>
+            <span><i class="dot leave"></i>On leave</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Team (admins) -->
+      <section id="tab-team" class="stack" hidden>
+        <div class="card">
+          <div class="row-head">
+            <h2>Team board</h2>
+            <label class="inline-field">Date <input type="date" id="team-date"></label>
+          </div>
+          <div id="team-counts" class="pills"></div>
+          <div class="table-wrap"><table id="team-table"></table></div>
+        </div>
+
+        <div class="card">
+          <div class="row-head">
+            <h2>Monthly summary</h2>
+            <div class="month-ctl">
+              <button id="sum-prev" class="icon-btn" type="button" aria-label="Previous month">&#8249;</button>
+              <span id="sum-label" class="month-name"></span>
+              <button id="sum-next" class="icon-btn" type="button" aria-label="Next month">&#8250;</button>
+              <a id="export-link" class="btn ghost small" href="#">Export CSV</a>
+            </div>
+          </div>
+          <div class="table-wrap"><table id="sum-table"></table></div>
+        </div>
+
+        <div class="card">
+          <div class="row-head"><h2>People</h2></div>
+          <div class="table-wrap"><table id="users-table"></table></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
