@@ -4,7 +4,7 @@
   "description": "Attendance marker portal: mark Present, Work from home or Leave each day. Zero dependencies.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node --experimental-sqlite server.js"
   },
   "engines": {
     "node": "22.x"
