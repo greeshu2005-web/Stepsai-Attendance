@@ -18,7 +18,7 @@ npm start          # or: node server.js
 
 Open http://localhost:3000 and create an account. **The first account you register becomes the admin.** Everyone after that is an employee, and admins can promote people from the Team tab.
 
-The app is live at `https://stepsai-attendance.onrender.com` (Render, free plan). To use your own domain later, add it in Render under Settings → Custom Domains and set `PUBLIC_URL` to match.
+The app is live at `https://stepsaiattendance.dpdns.org` (custom domain on Render, free plan; also reachable at `https://stepsai-attendance.onrender.com`).
 
 ## Features
 
@@ -43,7 +43,7 @@ The app is live at `https://stepsai-attendance.onrender.com` (Render, free plan)
 | `ALLOW_REGISTRATION` | `true` | Set to `false` after your team has signed up to close public sign-up |
 | `DATA_DIR` | `./data` | Where the SQLite database lives |
 | `COOKIE_SECURE` | auto | Set `true` when serving over HTTPS (also auto-detected via `X-Forwarded-Proto`) |
-| `PUBLIC_URL` | `https://stepsai-attendance.onrender.com` | Public canonical address shown by the server |
+| `PUBLIC_URL` | `https://stepsaiattendance.dpdns.org` | Public canonical address shown by the server |
 
 ## Project layout
 
