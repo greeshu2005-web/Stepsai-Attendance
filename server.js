@@ -9,7 +9,7 @@ const db = require('./db');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const TZ = process.env.APP_TIMEZONE || 'Asia/Kolkata'; // decides what "today" means
-const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://stepsai.attendance.in').replace(/\/+$/, '');
+const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://stepsai-attendance.onrender.com').replace(/\/+$/, '');
 const ALLOW_REGISTRATION = process.env.ALLOW_REGISTRATION !== 'false';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAST_LIMIT_DAYS = 31; // employees can edit this far back

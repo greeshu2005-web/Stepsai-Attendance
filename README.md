@@ -18,7 +18,7 @@ npm start          # or: node server.js
 
 Open http://localhost:3000 and create an account. **The first account you register becomes the admin.** Everyone after that is an employee, and admins can promote people from the Team tab.
 
-The public domain is `https://stepsai.attendance.in`. To run it on that domain, point the DNS record for `stepsai.attendance.in` to the server and put the Node app behind an HTTPS reverse proxy. The app remains in this folder and keeps its existing `public/` and `data/` layout.
+The app is live at `https://stepsai-attendance.onrender.com` (Render, free plan). To use your own domain later, add it in Render under Settings → Custom Domains and set `PUBLIC_URL` to match.
 
 ## Features
 
@@ -43,7 +43,7 @@ The public domain is `https://stepsai.attendance.in`. To run it on that domain, 
 | `ALLOW_REGISTRATION` | `true` | Set to `false` after your team has signed up to close public sign-up |
 | `DATA_DIR` | `./data` | Where the SQLite database lives |
 | `COOKIE_SECURE` | auto | Set `true` when serving over HTTPS (also auto-detected via `X-Forwarded-Proto`) |
-| `PUBLIC_URL` | `https://stepsai.attendance.in` | Public canonical address shown by the server |
+| `PUBLIC_URL` | `https://stepsai-attendance.onrender.com` | Public canonical address shown by the server |
 
 ## Project layout
 
